@@ -1,5 +1,7 @@
 const std = @import("std");
 
+pub const ReporterType = @import("src/reporters.zig").ReporterType;
+
 pub const CreateOptions = struct {
     name: []const u8 = "test",
     root_module: *std.Build.Module,
@@ -9,6 +11,7 @@ pub const CreateOptions = struct {
     use_lld: ?bool = null,
     zig_lib_dir: ?std.Build.LazyPath = null,
     test_runner: ?*std.Build.Module = null,
+    reporter: ReporterType = .pretty,
 };
 
 pub fn addTest(b: *std.Build, options: CreateOptions) !*std.Build.Step.Compile {
@@ -18,10 +21,16 @@ pub fn addTest(b: *std.Build, options: CreateOptions) !*std.Build.Step.Compile {
         \\const runner = @import("test-runner");
         \\
         \\pub fn main() !void {{
+        \\    @disableInstrumentation();
+        \\    try runner.execute(.{{
+        \\        .reporterType = .{[reporter]s},
+        \\    }});
         \\}}
         \\
     ,
-        .{},
+        .{
+            .reporter = @tagName(options.reporter),
+        },
     );
     const generated = b.addWriteFiles();
     const main = generated.add("test_runner.zig", source);
