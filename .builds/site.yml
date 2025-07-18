@@ -1,0 +1,21 @@
+image: alpine/edge
+oauth: pages.sr.ht/PAGES:RW
+packages:
+  - hut
+  - zig
+environment:
+  site: test-runner.zig.cpradog.com
+tasks:
+  - package: |
+      [[ "$BUILD_SUBMITTER" = "git.sr.ht" ]] && [[ "$GIT_REF" = "refs/heads/main" ]] || exit 0
+      cd zig-test-runner
+      zig build -Ddocs || zig build -Ddocs # first execution fails inside the container ??
+      rm -rf .zig-cache/tmp # cleanup because of build failure
+      tar -C "$(find .zig-cache -name '*docs')" -czf $HOME/site.tar.gz .
+  - upload: |
+      [[ "$BUILD_SUBMITTER" = "git.sr.ht" ]] && [[ "$GIT_REF" = "refs/heads/main" ]] || exit 0
+      hut pages publish -d $site site.tar.gz
+triggers:
+  - action: email
+    condition: failure
+    to: carlos.prado@cpradog.com
