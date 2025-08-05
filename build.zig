@@ -1,6 +1,7 @@
 const std = @import("std");
 
 pub const ReporterType = @import("src/reporters.zig").ReporterType;
+pub const CoverageType = @import("src/coverage-tools.zig").CoverageType;
 
 pub const CreateOptions = struct {
     name: []const u8 = "test",
@@ -11,6 +12,7 @@ pub const CreateOptions = struct {
     use_lld: ?bool = null,
     zig_lib_dir: ?std.Build.LazyPath = null,
     test_runner: ?*std.Build.Module = null,
+    coverage: CoverageType = .none,
     reporter: ReporterType = .pretty,
 };
 
@@ -24,12 +26,14 @@ pub fn addTest(b: *std.Build, options: CreateOptions) !*std.Build.Step.Compile {
         \\    @disableInstrumentation();
         \\    try runner.execute(.{{
         \\        .reporterType = .{[reporter]s},
+        \\        .coverageType = .{[coverage]s},
         \\    }});
         \\}}
         \\
     ,
         .{
             .reporter = @tagName(options.reporter),
+            .coverage = @tagName(options.coverage),
         },
     );
     const generated = b.addWriteFiles();
@@ -45,7 +49,8 @@ pub fn addTest(b: *std.Build, options: CreateOptions) !*std.Build.Step.Compile {
         .root_module = options.root_module,
         .max_rss = options.max_rss,
         .filters = options.filters,
-        .use_llvm = options.use_llvm,
+        // NOTE: self-hosted compiler doesn't support code coverage yet
+        .use_llvm = options.coverage != .none or options.use_llvm orelse false,
         .use_lld = options.use_lld,
         .zig_lib_dir = options.zig_lib_dir,
         .test_runner = .{
@@ -66,6 +71,7 @@ pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const docs = b.option(bool, "docs", "Generate documentation") orelse false;
+    const coverage = b.option(CoverageType, "coverage", "Generate tests coverage report") orelse .none;
 
     const mod = b.addModule("test-runner", .{
         .root_source_file = b.path("src/root.zig"),
@@ -77,6 +83,7 @@ pub fn build(b: *std.Build) !void {
         &b.addRunArtifact(try addTest(b, .{
             .root_module = mod,
             .test_runner = mod,
+            .coverage = coverage,
         })).step,
     );
 

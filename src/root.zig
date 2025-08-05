@@ -2,11 +2,13 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const Configuration = @import("configuration.zig");
+pub const coverageTools = @import("coverage-tools.zig");
 pub const executor = @import("executor.zig");
 pub const reporters = @import("reporters.zig");
 
 pub const TestRunnerOptions = struct {
     reporterType: reporters.ReporterType,
+    coverageType: coverageTools.CoverageType,
 };
 
 pub fn execute(options: TestRunnerOptions) !void {
@@ -31,6 +33,9 @@ pub fn execute(options: TestRunnerOptions) !void {
         const reporter = try reporters.createReporter(allocator, options.reporterType);
         defer reporter.deinit();
 
+        const coverageTool = try coverageTools.createCoverageTool(allocator, config, options.coverageType);
+        defer if (coverageTool) |ct| ct.deinit();
+
         var tests = try allocator.alloc([]const u8, builtin.test_functions.len);
         defer allocator.free(tests);
         var testsCount: usize = 0;
@@ -48,6 +53,7 @@ pub fn execute(options: TestRunnerOptions) !void {
             .allocator = allocator,
             .config = &config,
             .reporter = reporter,
+            .coverageTool = coverageTool,
         };
 
         try executor.execute(context, tests[0..testsCount]);

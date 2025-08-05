@@ -1,6 +1,7 @@
 const std = @import("std");
 
 const Configuration = @import("configuration.zig");
+const CoverageTool = @import("coverage-tool.zig");
 const Reporter = @import("reporter.zig");
 pub const TestResult = @import("test-result.zig");
 
@@ -8,6 +9,7 @@ pub const ExecutionContext = struct {
     allocator: std.mem.Allocator,
     config: *const Configuration,
     reporter: *Reporter,
+    coverageTool: ?*CoverageTool,
 };
 
 /// Execute a single test and report state as the process exit code
@@ -49,6 +51,10 @@ pub fn execute(context: ExecutionContext, tests: [][]const u8) !void {
             context.config.executablePath,
             try std.fmt.allocPrint(ctx.allocator, "--run={s}", .{t}),
         });
+
+        if (context.coverageTool) |coverage| {
+            try coverage.apply(ctx, &cmd);
+        }
 
         var child = std.process.Child.init(cmd.items, ctx.allocator);
         child.stderr_behavior = .Pipe;
