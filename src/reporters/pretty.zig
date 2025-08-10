@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const Reporter = @import("../reporter.zig");
 const TestResult = @import("../test-result.zig");
@@ -18,7 +19,7 @@ allocator: std.mem.Allocator,
 writer_buffer: [10]u8,
 stdout: std.fs.File,
 stdout_writer: std.fs.File.Writer,
-writer: *std.Io.Writer,
+writer: if (builtin.zig_version.minor >= 15) *std.Io.Writer else std.io.AnyWriter,
 max_module_len: usize,
 skipped: usize,
 passed: usize,
@@ -30,9 +31,9 @@ pub fn init(allocator: std.mem.Allocator) !*PrettyReporter {
     @disableInstrumentation();
     var pretty = try allocator.create(PrettyReporter);
     pretty.allocator = allocator;
-    pretty.stdout = std.fs.File.stdout();
-    pretty.stdout_writer = pretty.stdout.writer(&pretty.writer_buffer);
-    pretty.writer = &pretty.stdout_writer.interface;
+    pretty.stdout = if (builtin.zig_version.minor >= 15) std.fs.File.stdout() else std.io.getStdOut();
+    pretty.stdout_writer = if (builtin.zig_version.minor >= 15) pretty.stdout.writer(&pretty.writer_buffer) else pretty.stdout.writer();
+    pretty.writer = if (builtin.zig_version.minor >= 15) &pretty.stdout_writer.interface else pretty.stdout_writer.any();
     pretty.max_module_len = 5;
     pretty.skipped = 0;
     pretty.passed = 0;
@@ -45,7 +46,9 @@ pub fn init(allocator: std.mem.Allocator) !*PrettyReporter {
 fn deinit(reporter: *Reporter) void {
     @disableInstrumentation();
     var pretty: *PrettyReporter = @fieldParentPtr("reporter", reporter);
-    pretty.writer.flush() catch unreachable;
+    if (builtin.zig_version.minor >= 15) {
+        pretty.writer.flush() catch unreachable;
+    }
     pretty.allocator.destroy(pretty);
 }
 
@@ -76,7 +79,9 @@ fn beforeTestStarted(reporter: *Reporter, t: []const u8) !void {
         var pretty: *PrettyReporter = @fieldParentPtr("reporter", reporter);
         try pretty.printTest(t, 38, 40, "RUNNING");
         try pretty.writer.writeAll("...");
-        try pretty.writer.flush();
+        if (builtin.zig_version.minor >= 15) {
+            try pretty.writer.flush();
+        }
         pretty.dirty = false;
     }
 }
@@ -169,7 +174,38 @@ fn formatDuration(ns: i128, writer: *std.Io.Writer) std.Io.Writer.Error!void {
     }
 }
 
-fn duration(result: TestResult) std.fmt.Formatter(i128, formatDuration) {
+fn formatDurationLegacy(ns: i128, comptime _: []const u8, _: std.fmt.FormatOptions, writer: anytype) !void {
+    @disableInstrumentation();
+    const us = @divTrunc(ns, 1_000);
+    if (us <= 0) {
+        try writer.print("{d}ns", .{ns});
+    } else {
+        const ms = @divTrunc(us, 1_000);
+        if (ms <= 0) {
+            try writer.print("{d}µs", .{us});
+        } else {
+            const s = @divTrunc(ms, 1_000);
+            if (s <= 0) {
+                try writer.print("{d}ms", .{ms});
+            } else {
+                const m = @divTrunc(s, 60);
+                if (m <= 0.0) {
+                    try writer.print(
+                        "{d:.2}s",
+                        .{@as(f32, @floatFromInt(ms)) / 1_000.0},
+                    );
+                } else {
+                    try writer.print(
+                        "{d:.2}m",
+                        .{@as(f32, @floatFromInt(s)) / 60},
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn duration(result: TestResult) if (builtin.zig_version.minor >= 15) std.fmt.Formatter(i128, formatDuration) else std.fmt.Formatter(formatDurationLegacy) {
     @disableInstrumentation();
     return .{ .data = result.durationNs };
 }

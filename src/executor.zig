@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const Configuration = @import("configuration.zig");
 const CoverageTool = @import("coverage-tool.zig");
@@ -59,28 +60,28 @@ pub fn execute(context: ExecutionContext, tests: [][]const u8) !void {
         var child = std.process.Child.init(cmd.items, ctx.allocator);
         child.stderr_behavior = .Pipe;
         child.stdout_behavior = .Pipe;
-        child.create_no_window = true;
+        if (std.meta.fieldIndex(@TypeOf(child), "create_no_window") != null) {
+            child.create_no_window = true;
+        }
 
         const startTime = std.time.nanoTimestamp();
         try ctx.reporter.beforeTestStarted(t);
         try child.spawn();
 
-        var poller = std.Io.poll(ctx.allocator, enum { stdout, stderr }, .{
-            .stdout = child.stdout.?,
-            .stderr = child.stderr.?,
-        });
+        const Streams = enum { stdout, stderr };
+        var poller = std.io.poll(ctx.allocator, Streams, .{ .stdout = child.stdout.?, .stderr = child.stderr.? });
         defer poller.deinit();
 
         while (try poller.poll()) {
-            const stdout = try poller.toOwnedSlice(.stdout);
-            defer ctx.allocator.free(stdout);
-            if (stdout.len > 0) {
-                try ctx.reporter.log(t, stdout);
-            }
-            const stderr = try poller.toOwnedSlice(.stderr);
-            defer ctx.allocator.free(stderr);
-            if (stderr.len > 0) {
-                try ctx.reporter.log(t, stderr);
+            inline for (@typeInfo(Streams).@"enum".fields) |stream| {
+                const slice = if (builtin.zig_version.minor >= 15)
+                    try poller.toOwnedSlice(@enumFromInt(stream.value))
+                else
+                    try poller.fifo(@enumFromInt(stream.value)).toOwnedSlice();
+                defer ctx.allocator.free(slice);
+                if (slice.len > 0) {
+                    try ctx.reporter.log(t, slice);
+                }
             }
         }
 
