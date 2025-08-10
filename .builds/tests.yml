@@ -1,0 +1,14 @@
+image: alpine/edge
+packages:
+  - zig
+tasks:
+  - build: |
+      cd zig-test-runner
+      zig build
+  - test: |
+      cd zig-test-runner
+      zig build test
+triggers:
+  - action: email
+    condition: failure
+    to: carlos.prado@cpradog.com
