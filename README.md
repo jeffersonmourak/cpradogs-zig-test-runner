@@ -3,7 +3,7 @@
 Zig's builtin test runner could be a little sparse. This test runner provides a pretty reporter that shows each executed
 test.
 
-It also provides convenient features like running tests with code coverage.
+It also provides convenient features like running tests with code coverage or with a debugger.
 
 ## Usage
 
@@ -24,6 +24,7 @@ And use the runner API to register your tests:
 
         // Optionally, enable code coverage
         .coverage = .kcov,
+        .debugger = .seer
     });
 ```
 

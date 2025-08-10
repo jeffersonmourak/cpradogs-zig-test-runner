@@ -24,6 +24,7 @@
 //!
 //!         // Optionally, enable code coverage
 //!         .coverage = .kcov,
+//!         .debugger = .seer
 //!     });
 //! ```
 //!
@@ -66,12 +67,14 @@ const builtin = @import("builtin");
 
 pub const Configuration = @import("configuration.zig");
 pub const coverageTools = @import("coverage-tools.zig");
+pub const debuggers = @import("debuggers.zig");
 pub const executor = @import("executor.zig");
 pub const reporters = @import("reporters.zig");
 
 pub const TestRunnerOptions = struct {
     reporterType: reporters.ReporterType,
     coverageType: coverageTools.CoverageType,
+    debuggerType: debuggers.DebuggerType,
 };
 
 pub fn execute(options: TestRunnerOptions) !void {
@@ -99,6 +102,9 @@ pub fn execute(options: TestRunnerOptions) !void {
         const coverageTool = try coverageTools.createCoverageTool(allocator, config, options.coverageType);
         defer if (coverageTool) |ct| ct.deinit();
 
+        const debugger = try debuggers.createDebugger(allocator, config, options.debuggerType);
+        defer if (debugger) |dbg| dbg.deinit();
+
         var tests = try allocator.alloc([]const u8, builtin.test_functions.len);
         defer allocator.free(tests);
         var testsCount: usize = 0;
@@ -117,6 +123,7 @@ pub fn execute(options: TestRunnerOptions) !void {
             .config = &config,
             .reporter = reporter,
             .coverageTool = coverageTool,
+            .debugger = debugger,
         };
 
         try executor.execute(context, tests[0..testsCount]);

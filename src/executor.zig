@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 
 const Configuration = @import("configuration.zig");
 const CoverageTool = @import("coverage-tool.zig");
+const Debugger = @import("debugger.zig");
 const Reporter = @import("reporter.zig");
 pub const TestResult = @import("test-result.zig");
 
@@ -11,6 +12,7 @@ pub const ExecutionContext = struct {
     config: *const Configuration,
     reporter: *Reporter,
     coverageTool: ?*CoverageTool,
+    debugger: ?*Debugger,
 };
 
 /// Execute a single test and report state as the process exit code
@@ -55,6 +57,10 @@ pub fn execute(context: ExecutionContext, tests: [][]const u8) !void {
 
         if (context.coverageTool) |coverage| {
             try coverage.apply(ctx, &cmd);
+        }
+
+        if (context.debugger) |dbg| {
+            try dbg.apply(ctx, &cmd);
         }
 
         var child = std.process.Child.init(cmd.items, ctx.allocator);

@@ -65,6 +65,7 @@ test "should prefix command line with kcov cmd" {
         .config = &config,
         .reporter = try reporters.createReporter(allocator, .dummy),
         .coverageTool = &kcov.interface,
+        .debugger = null,
     };
 
     var cmd = std.ArrayList([]const u8).init(allocator);
